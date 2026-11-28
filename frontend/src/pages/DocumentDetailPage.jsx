@@ -1,17 +1,11 @@
 import { useState, useEffect } from 'react';
-import { useIsMobile } from '../lib/useIsMobile';
-import { formatDeadlineWithLabel, deadlineTone } from '../lib/format';
 import { updateChecklistItem, pollUntilDone, toScreenDoc, getDocument } from '../lib/api';
-import Card from '../components/Card';
-import Button from '../components/Button';
-import Chip from '../components/Chip';
-import ProgressBar from '../components/ProgressBar';
+import DocumentSheet from '../components/DocumentSheet';
 import EmptyState from '../components/EmptyState';
 import Skeleton from '../components/Skeleton';
-import { ArrowLeft, FileText, CheckCircle } from '../icons';
+import { FileText } from '../icons';
 
 export default function DocumentDetailPage({ data, docId, prevSub, onNavTo, toast }) {
-  const isMobile = useIsMobile();
   const [screenDoc, setScreenDoc] = useState(data);
   const [checkState, setCheckState] = useState({}); // name -> bool (낙관적 오버라이드)
   const [reanalyzing, setReanalyzing] = useState(false);
@@ -60,8 +54,6 @@ export default function DocumentDetailPage({ data, docId, prevSub, onNavTo, toas
     name: c.l,
     done: c.l in checkState ? checkState[c.l] : c.done,
   }));
-  const total = mergedChecks.length;
-  const completedCount = mergedChecks.filter((c) => c.done).length;
 
   const toggleCheck = async (name, current) => {
     const next = !current;
@@ -111,81 +103,17 @@ export default function DocumentDetailPage({ data, docId, prevSub, onNavTo, toas
   };
 
   return (
-    <div>
-      {/* 헤더 */}
-      <div className="detail-head">
-        <div>
-          <div className="t-title">{doc.title}</div>
-          <div className="detail-meta">업로드 {doc.upload}{doc.deadlineDate ? ` · 마감 ${doc.deadlineDate}` : ''}</div>
-        </div>
-        <Button variant="outline" size="sm" icon={ArrowLeft} onClick={() => onNavTo(prevSub || 'sub-home')}>
-          돌아가기
-        </Button>
-      </div>
-
-      {/* D-day 배지 */}
-      <div className="detail-dday">
-        <Chip tone={deadlineTone(doc.deadlineDate) === 'urgent' ? 'danger' : 'brand'}>
-          {formatDeadlineWithLabel(doc.deadlineDesc, doc.deadlineDate)}
-        </Chip>
-      </div>
-
-      {/* 내용 그리드 */}
-      <div className={`detail-grid${isMobile ? ' detail-grid-mobile' : ''}`}>
-        <Card title="문서 요약">
-          <div className="detail-summary-text">{doc.summary || '요약 정보가 없습니다.'}</div>
-        </Card>
-
-        <Card title="필요 서류" actions={total > 0 && <span className="t-caption">체크 시 자동 저장</span>}>
-          {total === 0 ? (
-            doc.extractionFailed ? (
-              <EmptyState
-                icon={FileText}
-                title="서류 목록을 추출하지 못했어요"
-                desc="문서가 스캔본이거나 형식이 특이할 때 발생합니다. 다시 불러오면 그 사이 분석이 끝났는지 확인할 수 있어요."
-                actionLabel={reanalyzing ? '다시 불러오는 중...' : '다시 불러오기'}
-                onAction={reanalyzing ? undefined : handleReanalyze}
-              />
-            ) : (
-              <EmptyState icon={CheckCircle} title="제출할 서류가 없는 문서예요" />
-            )
-          ) : (
-            <>
-              <div className="doc-card-checks">
-                {mergedChecks.map((c, idx) => (
-                  <label key={idx} className="doc-check-row">
-                    <input type="checkbox" checked={c.done} onChange={() => toggleCheck(c.name, c.done)} />
-                    <span className={c.done ? 'doc-check-done' : ''}>{c.name}</span>
-                  </label>
-                ))}
-              </div>
-              <ProgressBar value={completedCount} total={total} />
-              <div className="doc-card-progress-meta">
-                <span className="t-caption">준비율</span>
-                <span className="t-caption doc-progress-count">{completedCount} / {total} 완료</span>
-              </div>
-            </>
-          )}
-        </Card>
-      </div>
-
-      {/* 메모 */}
-      <Card
-        title="메모"
-        actions={(
-          <div className="detail-memo-actions">
-            {savedAt && <span className="t-caption">마지막 저장 {new Date(savedAt).toLocaleString('ko-KR')}</span>}
-            <Button variant="primary" size="sm" onClick={saveMemo}>저장하기</Button>
-          </div>
-        )}
-      >
-        <textarea
-          className="field-input memo-textarea"
-          value={memo}
-          onChange={(e) => setMemo(e.target.value)}
-          placeholder="이 문서에 대한 메모를 작성하세요..."
-        />
-      </Card>
-    </div>
+    <DocumentSheet
+      doc={doc}
+      checks={mergedChecks}
+      onToggle={toggleCheck}
+      onBack={() => onNavTo(prevSub || 'sub-home')}
+      reanalyzing={reanalyzing}
+      onReanalyze={handleReanalyze}
+      memo={memo}
+      onMemo={setMemo}
+      savedAt={savedAt}
+      onSaveMemo={saveMemo}
+    />
   );
 }

@@ -1,25 +1,20 @@
 import { useState, useEffect } from 'react';
 import { useDocuments } from '../lib/useDocuments';
-import { useIsMobile } from '../lib/useIsMobile';
-import { formatDeadlineWithLabel, deadlineTone } from '../lib/format';
 import { updateChecklistItem, pollUntilDone, toScreenDoc } from '../lib/api';
-import Card from '../components/Card';
+import DocumentSheet from '../components/DocumentSheet';
 import Button from '../components/Button';
-import Chip from '../components/Chip';
-import ProgressBar from '../components/ProgressBar';
 import EmptyState from '../components/EmptyState';
 import Skeleton from '../components/Skeleton';
-import { ArrowLeft, FileText, CheckCircle, Calendar } from '../icons';
+import { ArrowLeft, Calendar } from '../icons';
 
-export default function ScheduleDetailPage({ day, title, prevSub, onNavTo, toast }) {
-  const isMobile = useIsMobile();
+export default function ScheduleDetailPage({ title, prevSub, onNavTo, toast }) {
   const { docs: serverDocs, loading, reload } = useDocuments();
   const [checkState, setCheckState] = useState({}); // name -> bool (낙관적 오버라이드)
   const [reanalyzing, setReanalyzing] = useState(false);
   const [memo, setMemo] = useState('');
   const [savedAt, setSavedAt] = useState('');
 
-  // title로 실제 문서 매칭 (day는 캘린더 셀 이동 정보로만 쓰이고 매칭에는 title을 쓴다)
+  // 문서 이름으로 찾는다. 달력에서 누른 날짜는 주소에만 남고, 매칭에는 쓰지 않는다.
   const matched = serverDocs.find((d) => d.title === title || d.filename === title);
   const docId = matched?.doc_id;
   const memoKey = docId ? `docMemo_${docId}` : null;
@@ -48,13 +43,10 @@ export default function ScheduleDetailPage({ day, title, prevSub, onNavTo, toast
     );
   }
 
-  // 체크리스트: 백엔드(matched.checks) 기준 + 낙관적 오버라이드
   const mergedChecks = (matched.checks || []).map((c) => ({
     name: c.l,
     done: c.l in checkState ? checkState[c.l] : c.done,
   }));
-  const total = mergedChecks.length;
-  const completedCount = mergedChecks.filter((c) => c.done).length;
 
   const toggleCheck = async (name, current) => {
     const next = !current;
@@ -104,81 +96,17 @@ export default function ScheduleDetailPage({ day, title, prevSub, onNavTo, toast
   };
 
   return (
-    <div>
-      {/* 헤더 */}
-      <div className="detail-head">
-        <div>
-          <div className="t-title">{matched.title}</div>
-          <div className="detail-meta">마감 {matched.deadlineDate || '마감일 없음'}</div>
-        </div>
-        <Button variant="outline" size="sm" icon={ArrowLeft} onClick={() => onNavTo(prevSub || 'sub-schedule')}>
-          돌아가기
-        </Button>
-      </div>
-
-      {/* D-day 배지 */}
-      <div className="detail-dday">
-        <Chip tone={deadlineTone(matched.deadlineDate) === 'urgent' ? 'danger' : 'brand'}>
-          {formatDeadlineWithLabel(matched.deadlineDesc, matched.deadlineDate)}
-        </Chip>
-      </div>
-
-      {/* 내용 그리드 */}
-      <div className={`detail-grid${isMobile ? ' detail-grid-mobile' : ''}`}>
-        <Card title="일정 요약">
-          <div className="detail-summary-text">{matched.summary || '요약 정보가 없습니다.'}</div>
-        </Card>
-
-        <Card title="필요 서류" actions={total > 0 && <span className="t-caption">체크 시 자동 저장</span>}>
-          {total === 0 ? (
-            matched.extractionFailed ? (
-              <EmptyState
-                icon={FileText}
-                title="서류 목록을 추출하지 못했어요"
-                desc="문서가 스캔본이거나 형식이 특이할 때 발생합니다. 다시 불러오면 그 사이 분석이 끝났는지 확인할 수 있어요."
-                actionLabel={reanalyzing ? '다시 불러오는 중...' : '다시 불러오기'}
-                onAction={reanalyzing ? undefined : handleReanalyze}
-              />
-            ) : (
-              <EmptyState icon={CheckCircle} title="제출할 서류가 없는 문서예요" />
-            )
-          ) : (
-            <>
-              <div className="doc-card-checks">
-                {mergedChecks.map((c, idx) => (
-                  <label key={idx} className="doc-check-row">
-                    <input type="checkbox" checked={c.done} onChange={() => toggleCheck(c.name, c.done)} />
-                    <span className={c.done ? 'doc-check-done' : ''}>{c.name}</span>
-                  </label>
-                ))}
-              </div>
-              <ProgressBar value={completedCount} total={total} />
-              <div className="doc-card-progress-meta">
-                <span className="t-caption">준비율</span>
-                <span className="t-caption doc-progress-count">{completedCount} / {total} 완료</span>
-              </div>
-            </>
-          )}
-        </Card>
-      </div>
-
-      {/* 메모 */}
-      <Card
-        title="메모"
-        actions={(
-          <div className="detail-memo-actions">
-            {savedAt && <span className="t-caption">마지막 저장 {new Date(savedAt).toLocaleString('ko-KR')}</span>}
-            <Button variant="primary" size="sm" onClick={saveMemo}>저장하기</Button>
-          </div>
-        )}
-      >
-        <textarea
-          className="field-input memo-textarea"
-          value={memo}
-          onChange={(e) => setMemo(e.target.value)}
-          placeholder="이 일정에 대한 메모를 작성하세요..."
-        />
-      </Card>
-    </div>
+    <DocumentSheet
+      doc={matched}
+      checks={mergedChecks}
+      onToggle={toggleCheck}
+      onBack={() => onNavTo(prevSub || 'sub-schedule')}
+      reanalyzing={reanalyzing}
+      onReanalyze={handleReanalyze}
+      memo={memo}
+      onMemo={setMemo}
+      savedAt={savedAt}
+      onSaveMemo={saveMemo}
+    />
   );
 }

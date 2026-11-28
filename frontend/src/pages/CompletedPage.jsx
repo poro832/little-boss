@@ -1,15 +1,20 @@
 import { useState } from 'react';
 import { useDocuments } from '../lib/useDocuments';
 import { deleteDocument, setDocumentCompleted } from '../lib/api';
-import Card from '../components/Card';
+import { deadlineTone } from '../lib/format';
 import DocSegment from '../components/DocSegment';
 import Button from '../components/Button';
-import Chip from '../components/Chip';
-import ProgressBar from '../components/ProgressBar';
 import EmptyState from '../components/EmptyState';
 import Skeleton from '../components/Skeleton';
 import ConfirmDialog from '../components/ConfirmDialog';
 import { CheckCircle, Trash } from '../icons';
+
+function dateParts(dateStr) {
+  if (!dateStr) return null;
+  const dt = new Date(dateStr);
+  if (isNaN(dt.getTime())) return null;
+  return { month: dt.getMonth() + 1, day: dt.getDate() };
+}
 
 export default function CompletedPage({ onNavTo, toast }) {
   const { docs: allDocs, loading, error, reload } = useDocuments();
@@ -45,7 +50,7 @@ export default function CompletedPage({ onNavTo, toast }) {
     try {
       await deleteDocument(docId);
       setHidden((prev) => [...prev, docId]); // 즉시 숨김
-      toast('삭제되었습니다');
+      toast('삭제했어요');
       reload?.(); // 서버 목록 갱신
     } catch (e) {
       toast('삭제 실패: ' + (e.response?.data?.message || e.message));
@@ -56,74 +61,68 @@ export default function CompletedPage({ onNavTo, toast }) {
   };
 
   return (
-    <div>
+    <div className="doc-page">
       <DocSegment current="sub-completed" onNavTo={onNavTo} />
-      <div className="doc-head">
-        <div className="t-body">완료 처리한 문서 목록입니다.</div>
-      </div>
+      <p className="doc-head t-body">끝낸 서류예요. 되돌리면 다시 진행 중으로 돌아가요.</p>
 
       {loading && <Skeleton rows={3} />}
       {error && <div className="card doc-error">{error}</div>}
       {!loading && !error && docs.length === 0 && (
-        <EmptyState icon={CheckCircle} title="완료된 문서가 없습니다" desc="체크리스트를 끝내고 완료하면 여기에 모입니다." />
+        <EmptyState icon={CheckCircle} title="완료된 서류가 없어요" desc="준비를 끝내고 완료하면 여기에 모여요." />
       )}
 
       <div className="doc-list">
         {docs.map((doc) => {
           const doneCount = doc.checks.filter((c) => c.done).length;
-          const totalChecks = doc.checks.length || 1;
-          const allDone = doneCount === doc.checks.length && doc.checks.length > 0;
+          const missing = doc.checks.length - doneCount;
+          const parts = dateParts(doc.deadlineDate);
+          const tone = deadlineTone(doc.deadlineDate);
 
           return (
-            <Card key={doc.doc_id} className="doc-card doc-card-done">
-              <div className="doc-card-head">
-                <Chip tone="success">완료</Chip>
-                <div className="doc-card-actions">
-                  <span className="t-caption">{doc.deadlineDate || '마감일 미상'}</span>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => handleReopen(doc.doc_id)}
-                    disabled={reopeningId === doc.doc_id}
-                  >
-                    {reopeningId === doc.doc_id ? '처리 중...' : '되돌리기'}
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    icon={Trash}
-                    onClick={() => setDeleteTarget(doc.doc_id)}
-                  >
-                    삭제
-                  </Button>
+            <article key={doc.doc_id} className="doc-sheet">
+              <div className="doc-sheet-head">
+                <span className={`sched-date ${tone === 'urgent' ? 'sched-date-urgent' : ''} ${tone === 'past' ? 'sched-date-passed' : ''}`}>
+                  <span className="sched-date-m">{parts ? `${parts.month}월` : '날짜'}</span>
+                  <span className="sched-date-d">{parts ? parts.day : '—'}</span>
+                </span>
+                <div className="doc-sheet-main">
+                  <button type="button" className="doc-card-title" onClick={() => onNavTo('schedule-detail', doc.title)}>
+                    {doc.title}
+                  </button>
+                  <p className="doc-sheet-msg">
+                    {doc.checks.length === 0 ? '준비물 없이 완료했어요.'
+                      : missing === 0 ? '준비물을 모두 챙기고 완료했어요.'
+                        : `서류 ${missing}개를 남기고 완료했어요.`}
+                  </p>
                 </div>
               </div>
-              <div className="doc-card-title">{doc.title}</div>
-              <div className="t-caption doc-card-sub">업로드 {doc.upload} · 마감 {doc.deadlineDate || '-'}</div>
-              <div className="doc-card-checks">
-                {doc.checks.map((c, idx) => (
-                  <div key={idx} className="doc-check-row doc-check-row-static">
-                    <input type="checkbox" checked={c.done} disabled />
-                    <span>{c.l}</span>
-                  </div>
-                ))}
+              <div className="doc-sheet-actions">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => handleReopen(doc.doc_id)}
+                  disabled={reopeningId === doc.doc_id}
+                >
+                  {reopeningId === doc.doc_id ? '되돌리는 중...' : '진행 중으로 되돌리기'}
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  icon={Trash}
+                  onClick={() => setDeleteTarget(doc.doc_id)}
+                >
+                  삭제
+                </Button>
               </div>
-              <ProgressBar value={doneCount} total={totalChecks} />
-              <div className="doc-card-progress-meta">
-                <span className="t-caption">최종 준비 완료율</span>
-                <span className={`t-caption doc-progress-count${allDone ? '' : ' doc-progress-incomplete'}`}>
-                  {doneCount} / {doc.checks.length} · {Math.round((doneCount / totalChecks) * 100)}%
-                </span>
-              </div>
-            </Card>
+            </article>
           );
         })}
       </div>
 
       <ConfirmDialog
         open={!!deleteTarget}
-        title="문서를 삭제할까요?"
-        desc="선택한 문서를 영구 삭제합니다. 복구할 수 없어요."
+        title="이 서류를 삭제할까요?"
+        desc="삭제한 서류는 되돌릴 수 없어요."
         confirmLabel="삭제"
         cancelLabel="취소"
         tone="danger"

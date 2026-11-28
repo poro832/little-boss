@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import logo from '../../logo.svg';
 import { Home, Upload, Folder, Calendar, ListCheck, CheckCircle, ChevronDown } from '../icons';
 
 const SUB_ITEMS = [
@@ -30,6 +31,11 @@ export default function Sidebar({ currentSub, onNavTo, sidebarOpen }) {
 
   return (
     <aside className={`sidebar ${sidebarOpen ? 'sidebar-open' : ''}`}>
+      <button type="button" className="sidebar-brand" onClick={() => onNavTo('sub-home')}>
+        <img src={logo} alt="" className="sidebar-logo" />
+        <span>LittleBoss</span>
+      </button>
+      <p className="sidebar-tag">마감과 준비 서류를 챙겨요</p>
       <NavItem active={currentSub === 'sub-home'} icon={Home} label="대시보드" onClick={() => onNavTo('sub-home')} />
       <NavItem active={currentSub === 'sub-upload'} icon={Upload} label="문서 업로드" onClick={() => onNavTo('sub-upload')} />
       <button

@@ -12,6 +12,7 @@ export default function AppShell({ sub, onNavTo, sidebarOpen, setSidebarOpen, on
         onNavTo={onNavTo}
         sidebarOpen={sidebarOpen}
         setSidebarOpen={setSidebarOpen}
+        sub={sub}
       />
       <div className="app-body">
         <Sidebar currentSub={sub} onNavTo={onNavTo} sidebarOpen={sidebarOpen} />
@@ -19,7 +20,7 @@ export default function AppShell({ sub, onNavTo, sidebarOpen, setSidebarOpen, on
           <div className="sidebar-scrim" onClick={() => setSidebarOpen(false)} />
         )}
         <main className={`app-main ${sidebarOpen && !isMobile ? 'app-main-pushed' : ''}`}>
-          {children}
+          <div className="app-content">{children}</div>
         </main>
       </div>
       {isMobile && <BottomTabs currentSub={sub} onNavTo={onNavTo} />}

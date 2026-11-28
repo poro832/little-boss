@@ -18,10 +18,10 @@ const MenuIcon = ({ size = 18 }) => (
 
 function dday(dateStr) {
   const info = deadlineInfo(dateStr);
-  return { text: formatDeadline(dateStr), isPast: info.isPast, days: info.days };
+  return { text: formatDeadline(dateStr), isPast: info.isPast, days: info.days, valid: info.valid };
 }
 
-export default function Header({ onLogout, onNavTo, sidebarOpen, setSidebarOpen }) {
+export default function Header({ onLogout, onNavTo, sidebarOpen, setSidebarOpen, sub }) {
   const [profileOpen, setProfileOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileImage, setProfileImage] = useState(null);
@@ -121,13 +121,15 @@ export default function Header({ onLogout, onNavTo, sidebarOpen, setSidebarOpen 
       <button className="header-burger" onClick={() => setSidebarOpen(!sidebarOpen)} aria-label="메뉴">
         <MenuIcon />
       </button>
-      <button className="header-brand" onClick={() => onNavTo('sub-home')}>
-        <img src={logo} alt="LittleBoss" className="header-logo" />
-        LittleBoss
-      </button>
+      {(isMobile || !sidebarOpen) && (
+        <button className="header-brand" onClick={() => onNavTo('sub-home')}>
+          <img src={logo} alt="LittleBoss" className="header-logo" />
+          LittleBoss
+        </button>
+      )}
       <div className="header-spacer" />
       <div className="header-actions">
-        {!isMobile && (upcoming ? (() => {
+        {!isMobile && sub !== 'sub-home' && (upcoming ? (() => {
           const urgent = upcoming.dd.days <= 3;
           const t = upcoming.d.title.length > 14 ? upcoming.d.title.slice(0, 14) + '…' : upcoming.d.title;
           return (

@@ -8,20 +8,13 @@ import ConfirmDialog from '../components/ConfirmDialog';
 import HelpTip from '../components/HelpTip';
 import Card from '../components/Card';
 import Button from '../components/Button';
-import Chip from '../components/Chip';
 import EmptyState from '../components/EmptyState';
 import Skeleton from '../components/Skeleton';
 import { Calendar, ChevronRight } from '../icons';
 
-const MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 const DOW = ['일', '월', '화', '수', '목', '금', '토'];
-
-// 범례에 있는 세 색만 쓴다. 알 수 없는 status가 들어오면 아무 배경도 칠하지 않는다.
 const BG_MAP = { ongoing: 'var(--warning-soft)', completed: 'var(--success-soft)', incomplete: 'var(--danger-soft)' };
 const COLOR_MAP = { ongoing: 'var(--warning)', completed: 'var(--success)', incomplete: 'var(--danger)' };
-
-// dday 칩 톤: deadlineTone() 결과 → Chip tone
-const DDAY_CHIP_TONE = { none: 'neutral', past: 'neutral', urgent: 'danger', normal: 'brand' };
 
 // 이미 등록한 문서를 다시 보내면 캘린더에 같은 일정이 하나 더 생긴다.
 // 서버가 중복을 걸러주지 않으므로 등록한 문서를 기기에 기록해 두고 건너뛴다.
@@ -108,17 +101,20 @@ export default function SchedulePage({ onNavTo, toast }) {
   const scheduleList = deadlineEvents(docs)
     .map((e) => {
       const info = deadlineInfo(e.date);
+      const checks = e.checks || [];
+      const done = checks.filter((c) => c.done).length;
       const dt = new Date(e.date);
+      const tone = deadlineTone(e.date);
       return {
         doc_id: e.doc_id,
         date: e.date,
         title: e.title,
         navTitle: e.navTitle,
-        items: '· ' + (e.checks.map((c) => c.l).slice(0, 4).join(' · ') || '준비 서류 없음'),
-        day: isNaN(dt) ? '-' : dt.getDate(),
-        month: isNaN(dt) ? '' : MON[dt.getMonth()],
+        items: checks.length === 0 ? '준비물 없음' : done === checks.length ? '준비 완료' : `준비 ${done}/${checks.length}`,
+        day: isNaN(dt) ? '' : dt.getDate(),
+        month: isNaN(dt) ? '' : `${dt.getMonth() + 1}월`,
         dday: formatDeadline(e.date),
-        ddayTone: deadlineTone(e.date),
+        ddayTone: tone,
         passed: info.isPast,
         sortKey: info.days === null ? 99999 : info.days,
       };
@@ -129,7 +125,7 @@ export default function SchedulePage({ onNavTo, toast }) {
     <div>
       <div className="sched-head">
         <div>
-          <div className="t-body">문서별 마감일을 한눈에 확인하세요.</div>
+          <div className="t-body">가까운 마감부터 보여 드려요.</div>
         </div>
         <div className="sched-sync">
           <Button variant="primary" icon={Calendar} onClick={askSync} disabled={syncing}>
@@ -193,38 +189,40 @@ export default function SchedulePage({ onNavTo, toast }) {
         </div>
       </Card>
 
-      <div className="t-eyebrow sched-list-heading">마감 일정 목록</div>
-      {loading && <Skeleton rows={3} />}
-      {error && <div className="card sched-error">{error}</div>}
-      {!loading && !error && scheduleList.length === 0 && (
-        <EmptyState
-          icon={Calendar}
-          title="마감 일정이 없습니다"
-          desc="문서를 업로드하면 마감 일정이 자동으로 정리됩니다."
-          actionLabel="문서 업로드"
-          onAction={() => onNavTo('sub-upload')}
-        />
-      )}
-      <div className="sched-list">
+      <section className="next-block" aria-labelledby="sched-list-title">
+        <h2 id="sched-list-title" className="next-title">마감 일정</h2>
+        {loading && <Skeleton rows={3} />}
+        {error && <div className="card sched-error">{error}</div>}
+        {!loading && !error && scheduleList.length === 0 && (
+          <EmptyState
+            icon={Calendar}
+            title="마감 일정이 없어요"
+            desc="문서를 올리면 마감이 여기에 정리돼요."
+            actionLabel="문서 업로드"
+            onAction={() => onNavTo('sub-upload')}
+          />
+        )}
         {scheduleList.map((item) => (
           <button
             key={`${item.doc_id}_${item.date}`}
             type="button"
             onClick={() => onNavTo('schedule-detail', item.navTitle)}
-            className="sched-list-item"
+            className="sched-row"
           >
-            <div className={`sched-list-date${item.passed ? ' sched-list-date-passed' : ''}`}>
-              <div className="sched-list-date-month">{item.month}</div>
-              <div className="sched-list-date-day">{item.day}</div>
-            </div>
-            <div className="sched-list-body">
-              <div className="sched-list-title">{item.title}</div>
-              <div className="t-caption">{item.items}</div>
-            </div>
-            <Chip tone={DDAY_CHIP_TONE[item.ddayTone]}>{item.dday}</Chip>
+            <span className={`sched-date ${item.passed ? 'sched-date-passed' : ''} ${item.ddayTone === 'urgent' ? 'sched-date-urgent' : ''}`}>
+              <span className="sched-date-m">{item.month || '날짜'}</span>
+              <span className="sched-date-d">{item.day || '—'}</span>
+            </span>
+            <span className="sched-body">
+              <span className="sched-title">{item.title}</span>
+              <span className="t-caption">{item.items}</span>
+            </span>
+            <span className={`sched-dday ${item.passed ? 'sched-dday-passed' : ''} ${item.ddayTone === 'urgent' ? 'sched-dday-urgent' : ''}`}>
+              {item.dday}
+            </span>
           </button>
         ))}
-      </div>
+      </section>
 
       <ConfirmDialog
         open={!!confirmSync}

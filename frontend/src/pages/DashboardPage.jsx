@@ -9,14 +9,10 @@ import Card from '../components/Card';
 import Chip from '../components/Chip';
 import Button from '../components/Button';
 import ProgressBar from '../components/ProgressBar';
-import EmptyState from '../components/EmptyState';
 import Skeleton from '../components/Skeleton';
-import { Calendar, ChevronRight, CheckCircle, FileText, Search, Sparkle, Upload } from '../icons';
+import { ChevronRight, CheckCircle, Sparkle, Upload, Calendar, ListCheck, Bell } from '../icons';
 
-const STATUS_TONE = { '완료': 'success', '진행 중': 'warning', '미완료': 'danger' };
-const STATUS_OPTIONS = ['진행 중', '완료', '미완료'];
 const DOW = ['일', '월', '화', '수', '목', '금', '토'];
-const MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 
 // 마감이 남아 있고 아직 끝내지 않은 문서. 히어로·다음마감·오프라인 요약이 같은 기준을 쓴다.
 const isUpcoming = (d) =>
@@ -24,13 +20,12 @@ const isUpcoming = (d) =>
 const daysLeft = (d) => deadlineInfo(d.deadlineDate).days ?? 99999;
 const doneOf = (d) => d.checks.filter((c) => c.done).length;
 
-// 문서 표시 상태: 완료 처리됐거나 체크리스트를 다 채웠으면 완료, 마감이 지났으면 미완료, 그 외엔 진행 중
-function docDisplayStatus(d) {
-  const info = deadlineInfo(d.deadlineDate);
-  const allDone = d.total > 0 && doneOf(d) === d.total;
-  if (d.completed || allDone) return '완료';
-  if (info.isPast) return '미완료';
-  return '진행 중';
+function prepCaption(d) {
+  if (d.completed) return '완료했어요';
+  if (d.total === 0) return '준비물 없음';
+  const done = doneOf(d);
+  if (done === d.total) return '준비 완료';
+  return `준비 ${done}/${d.total}`;
 }
 
 // 상단 날짜 라벨 — "9월 28일 월요일"
@@ -49,19 +44,8 @@ const TIPS = [
 
 export default function DashboardPage({ onNavTo }) {
   const { docs, loading, error } = useDocuments();
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState(null);
-  const [filterOpen, setFilterOpen] = useState(false);
   // 처음 연 사용자에게만 1회. 판단은 lib/onboarding 이 한다.
   const [showOnboard, setShowOnboard] = useState(() => shouldShowOnboarding());
-
-  // 필터 팝오버 바깥 클릭 시 닫기
-  useEffect(() => {
-    if (!filterOpen) return;
-    const h = () => setFilterOpen(false);
-    document.addEventListener('click', h);
-    return () => document.removeEventListener('click', h);
-  }, [filterOpen]);
 
   // 조회에 성공할 때마다 마감 요약을 남겨둔다. 오프라인에서 앱을 열면 이걸 보여준다.
   useEffect(() => {
@@ -79,7 +63,7 @@ export default function DashboardPage({ onNavTo }) {
     const cached = readDeadlineSummary();
     if (cached.items.length > 0) {
       return (
-        <div>
+        <div className="dash">
           <div className="dash-date">{todayLabel()}</div>
           <h2 className="dash-hello">{greeting()}, {getUser().name}님</h2>
           <Card title="오프라인 · 마지막으로 저장된 마감" className="offline-card">
@@ -104,34 +88,26 @@ export default function DashboardPage({ onNavTo }) {
   const hero = live[0] || null;
   const upcoming = live.slice(1);
 
-  // 관리 중: 분석이 끝났고 아직 완료 처리하지 않은 문서
-  const managed = docs.filter((d) => d.status === 'done' && !d.completed);
-  const thisMonth = new Date().toISOString().slice(0, 7).replace('-', '.');
-  const addedThisMonth = docs.filter((d) => (d.upload || '').startsWith(thisMonth)).length;
-
-  // 준비 완료: 모든 관리 대상 문서의 체크 항목을 합산
-  const checkTotal = managed.reduce((s, d) => s + d.total, 0);
-  const checkDone = managed.reduce((s, d) => s + doneOf(d), 0);
-  const checkPct = checkTotal ? Math.round((checkDone / checkTotal) * 100) : 0;
-
-  // 히어로 문서의 준비 현황
   const heroDone = hero ? doneOf(hero) : 0;
-  const heroPct = hero && hero.total ? Math.round((heroDone / hero.total) * 100) : 0;
   const heroMissing = hero ? hero.total - heroDone : 0;
+  const heroDate = hero?.deadlineDate ? new Date(hero.deadlineDate) : null;
+  const heroDateOk = heroDate && !isNaN(heroDate.getTime());
+  const heroHot = hero ? deadlineTone(hero.deadlineDate) === 'urgent' : false;
 
-  const recentDocs = docs
-    .filter((d) => d.status === 'done')
-    .map((d) => ({ ...d, dispStatus: docDisplayStatus(d) }));
-  const filtered = recentDocs.filter(
-    (d) =>
-      (!search.trim() || d.title.toLowerCase().includes(search.trim().toLowerCase())) &&
-      (!statusFilter || d.dispStatus === statusFilter)
-  );
+  // 위에 이미 나온 서류(오늘 서류, 그다음 마감)는 빼서 같은 제목이 반복되지 않게 한다.
+  const shownIds = new Set([
+    ...(hero ? [hero.doc_id] : []),
+    ...upcoming.slice(0, 3).map((d) => d.doc_id),
+  ]);
+  const analyzed = docs
+    .filter((d) => d.status === 'done' && !shownIds.has(d.doc_id))
+    .sort((a, b) => (b.upload || '').localeCompare(a.upload || ''));
+  const recentDocs = analyzed.slice(0, 3);
 
   const tip = TIPS[new Date().getDate() % TIPS.length];
 
   return (
-    <div>
+    <div className="dash">
       <Onboarding
         open={showOnboard}
         onClose={() => setShowOnboard(false)}
@@ -143,9 +119,9 @@ export default function DashboardPage({ onNavTo }) {
           <div className="dash-date">{todayLabel()}</div>
           <h2 className="dash-hello">{greeting()}, {getUser().name}님</h2>
           <p className="dash-sub">
-            {live.length > 0
-              ? `오늘 챙겨야 할 일정이 ${live.length}개 있어요.`
-              : '지금은 다가오는 마감이 없어요.'}
+            {hero
+              ? '오늘 이것부터 보면 됩니다.'
+              : '지금은 급한 마감이 없어요.'}
           </p>
         </div>
         <Button variant="primary" icon={Upload} onClick={() => onNavTo('sub-upload')}>
@@ -153,210 +129,166 @@ export default function DashboardPage({ onNavTo }) {
         </Button>
       </header>
 
-      {/* 가장 중요한 하나(가장 가까운 마감)만 채운 면으로 강조하고 나머지는 물러난다 */}
-      <div className="stat-row">
-        {hero ? (
-          <button
-            type="button"
-            className="stat stat-hero"
-            onClick={() => onNavTo('doc-detail', null, hero)}
-          >
-            <span className="stat-label">가장 가까운 마감</span>
-            <span className="stat-value">{formatDeadline(hero.deadlineDate)}</span>
-            <span className="stat-note">{hero.title}</span>
-            <ChevronRight size={18} className="stat-arrow" />
-          </button>
-        ) : (
-          <div className="stat stat-quiet">
-            <span className="stat-label">가장 가까운 마감</span>
-            <span className="stat-value">—</span>
-            <span className="stat-note">등록된 마감이 없어요</span>
+      {hero ? (
+        <section className={`urgent ${heroHot ? 'urgent-hot' : ''}`} aria-labelledby="urgent-title">
+          <div className="urgent-date">
+            {heroDateOk ? (
+              <>
+                <span className="urgent-month">{heroDate.getMonth() + 1}월</span>
+                <span className="urgent-day">{heroDate.getDate()}</span>
+                <span className="urgent-dow">{DOW[heroDate.getDay()]}요일</span>
+              </>
+            ) : (
+              <span className="urgent-dow">날짜 미정</span>
+            )}
           </div>
-        )}
-
-        <div className="stat">
-          <span className="stat-icon stat-icon-doc"><FileText size={18} /></span>
-          <span className="stat-label">관리 중인 문서</span>
-          <span className="stat-value">{managed.length}</span>
-          <span className="stat-note">
-            {addedThisMonth > 0 ? `이번 달 ${addedThisMonth}개 추가` : '이번 달 추가 없음'}
-          </span>
-        </div>
-
-        <div className="stat">
-          <span className="stat-icon stat-icon-check"><CheckCircle size={18} /></span>
-          <span className="stat-label">준비 완료</span>
-          <span className="stat-value">{checkDone}</span>
-          <span className="stat-note">
-            {checkTotal ? `전체 항목의 ${checkPct}%` : '준비할 항목이 없어요'}
-          </span>
-        </div>
-      </div>
-
-      <div className="dash-cols">
-        <Card
-          title="다가오는 일정"
-          actions={
-            live.length > 0 && (
-              <button type="button" className="card-link" onClick={() => onNavTo('sub-schedule')}>
-                전체 보기 <ChevronRight size={14} />
-              </button>
-            )
-          }
-        >
-          {live.length === 0 ? (
-            <EmptyState
-              icon={Calendar}
-              title="아직 다가오는 마감이 없어요"
-              desc="문서를 올리면 마감일과 준비 서류를 자동으로 정리해 드립니다."
-              actionLabel="문서 업로드"
-              onAction={() => onNavTo('sub-upload')}
-            />
-          ) : (
-            <>
-              <div className="t-caption sched-hint">놓치면 안 되는 순서로 정리했어요.</div>
-              {live.slice(0, 4).map((d) => {
-                const dt = new Date(d.deadlineDate);
-                const urgent = deadlineTone(d.deadlineDate) === 'urgent';
-                const left = d.total - doneOf(d);
-                return (
-                  <button
-                    key={d.doc_id}
-                    type="button"
-                    className="sched-row"
-                    onClick={() => onNavTo('doc-detail', null, d)}
-                  >
-                    <span className={`sched-date ${urgent ? 'sched-date-urgent' : ''}`}>
-                      <span className="sched-date-m">{MON[dt.getMonth()]}</span>
-                      <span className="sched-date-d">{dt.getDate()}</span>
-                    </span>
-                    <span className="sched-body">
-                      <span className="sched-title">{d.title}</span>
-                      <span className="t-caption">{d.deadlineDesc || `${d.deadlineDate} 마감`}</span>
-                    </span>
-                    <span className="sched-right">
-                      <span className={`sched-dday ${urgent ? 'sched-dday-urgent' : ''}`}>
-                        {formatDeadline(d.deadlineDate)}
-                      </span>
-                      <span className="t-caption">
-                        {d.total === 0 ? '준비물 없음'
-                          : left === 0 ? '준비 완료'
-                            : `준비 ${doneOf(d)}/${d.total}`}
-                      </span>
-                    </span>
-                  </button>
-                );
-              })}
-              {upcoming.length > 3 && (
-                <div className="sched-more t-caption">외 {upcoming.length - 3}건이 더 있어요</div>
-              )}
-            </>
-          )}
-        </Card>
-
-        <Card
-          title="준비 현황"
-          actions={hero && <span className="prep-pct">{heroPct}%</span>}
-        >
-          {!hero ? (
-            <EmptyState icon={CheckCircle} title="챙길 서류가 없어요" />
-          ) : (
-            <>
-              <div className="t-caption prep-doc">{hero.title}</div>
-              <ProgressBar value={heroDone} total={hero.total} />
-              <div className="prep-msg">
-                {hero.total === 0 ? '이 문서에는 준비물이 없어요.'
-                  : heroMissing === 0 ? '준비물을 모두 챙겼어요.'
-                    : `서류 ${heroMissing}개를 더 준비해주세요.`}
-              </div>
-              <div className="prep-list">
-                {hero.checks.slice(0, 5).map((c, i) => (
-                  <div key={`${hero.doc_id}-${c.l}-${i}`} className="prep-item">
+          <div className="urgent-body">
+            <div className={`urgent-dday ${heroHot ? 'urgent-dday-hot' : ''}`}>
+              {formatDeadline(hero.deadlineDate)}
+            </div>
+            <h3 id="urgent-title" className="urgent-title">{hero.title}</h3>
+            <p className="urgent-msg">
+              {hero.total === 0 ? '이 서류에는 준비물이 없어요.'
+                : heroMissing === 0 ? '준비물을 모두 챙겼어요.'
+                  : `서류 ${heroMissing}개를 더 준비해주세요.`}
+            </p>
+            {hero.total > 0 && <ProgressBar value={heroDone} total={hero.total} />}
+            {hero.checks.length > 0 && (
+              <ul className="urgent-checks">
+                {hero.checks.slice(0, 4).map((c, i) => (
+                  <li key={`${hero.doc_id}-${c.l}-${i}`} className="prep-item">
                     <span className={`prep-box ${c.done ? 'prep-box-on' : ''}`}>
                       {c.done && <CheckCircle size={12} />}
                     </span>
                     <span className={`prep-name ${c.done ? 'prep-name-done' : ''}`}>{c.l}</span>
                     {!c.done && <span className="prep-need">준비 필요</span>}
-                  </div>
+                  </li>
                 ))}
-              </div>
-              <Button variant="outline" size="sm" onClick={() => onNavTo('doc-detail', null, hero)}>
-                체크리스트 열기
-              </Button>
-            </>
-          )}
-        </Card>
-      </div>
+              </ul>
+            )}
+            {hero.checks.length > 4 && (
+              <p className="t-caption urgent-more">외 {hero.checks.length - 4}개</p>
+            )}
+            <Button variant="primary" size="sm" onClick={() => onNavTo('doc-detail', null, hero)}>
+              이 서류 열기
+            </Button>
+          </div>
+        </section>
+      ) : (
+        <section className="urgent urgent-empty">
+          <h3 className="urgent-title">오늘은 챙길 마감이 없어요</h3>
+          <p className="urgent-msg">문서를 올리면 마감일과 준비 서류를 여기에 올려 둡니다.</p>
+          <Button variant="primary" icon={Upload} onClick={() => onNavTo('sub-upload')}>
+            문서 업로드
+          </Button>
+        </section>
+      )}
 
-      <div className="tip-banner">
-        <span className="tip-icon"><Sparkle size={16} /></span>
-        <span className="tip-label">리틀보스 팁</span>
-        <span className="tip-text">{tip}</span>
-      </div>
-
-      <Card>
-        <div className="dash-recent-head">
-          <div className="t-section">최근 분석된 문서</div>
-          <div className="dash-recent-actions">
-            <label className="dash-search">
-              <Search size={16} />
-              <input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="문서명 검색"
-                aria-label="문서명 검색"
-              />
-            </label>
-            <div className="dash-filter-anchor">
-              <Button
-                variant={statusFilter ? 'primary' : 'outline'}
-                size="sm"
-                onClick={(e) => { e.stopPropagation(); setFilterOpen((v) => !v); }}
-              >
-                필터{statusFilter ? ` · ${statusFilter}` : ''}
-              </Button>
-              {filterOpen && (
-                <div className="dash-filter-pop" onClick={(e) => e.stopPropagation()}>
-                  {STATUS_OPTIONS.map((s) => (
-                    <button
-                      key={s}
-                      className="dash-filter-option"
-                      onClick={() => { setStatusFilter(statusFilter === s ? null : s); setFilterOpen(false); }}
-                    >
-                      <Chip tone={STATUS_TONE[s]}>{s}</Chip>
-                    </button>
-                  ))}
-                </div>
-              )}
+      <p className="dash-tip">
+        <Sparkle size={16} />
+        <span>{tip}</span>
+      </p>
+      {docs.length === 0 && (
+        <section className="starter" aria-labelledby="starter-title">
+          <h3 id="starter-title" className="starter-title">올리면 이렇게 정리해 드려요</h3>
+          <div className="starter-grid">
+            <div className="starter-item">
+              <Calendar size={22} />
+              <div className="starter-name">마감일을 뽑아냅니다</div>
+              <p className="starter-desc">공고문 본문에 흩어진 날짜를 찾아 D-day로 바꿔 둡니다.</p>
+            </div>
+            <div className="starter-item">
+              <ListCheck size={22} />
+              <div className="starter-name">준비 서류를 체크리스트로</div>
+              <p className="starter-desc">어디서 떼는 서류인지까지 함께 적어 둡니다.</p>
+            </div>
+            <div className="starter-item">
+              <Bell size={22} />
+              <div className="starter-name">마감 전에 알립니다</div>
+              <p className="starter-desc">D-7 · D-3 · D-1에, 앱을 열어두지 않아도 도착합니다.</p>
             </div>
           </div>
-        </div>
+        </section>
+      )}
 
-        {filtered.length === 0 ? (
-          recentDocs.length === 0 ? (
-            <EmptyState
-              icon={FileText}
-              title="아직 분석된 문서가 없어요"
-              desc="문서를 올리면 마감일과 준비물이 여기에 정리됩니다."
-              actionLabel="문서 업로드"
-              onAction={() => onNavTo('sub-upload')}
-            />
-          ) : (
-            <EmptyState icon={Search} title="조건에 맞는 문서가 없어요" desc="검색어나 필터를 바꿔보세요." />
-          )
-        ) : (
-          filtered.map((d) => (
-            <button key={d.doc_id} className="row-item" onClick={() => onNavTo('doc-detail', null, d)}>
-              <FileText size={18} />
-              <span className="row-title">{d.title}</span>
-              <span className="t-caption">
-                {d.upload}{d.deadlineDate ? ` · 마감 ${formatDeadline(d.deadlineDate)}` : ''}
-              </span>
-              <Chip tone={STATUS_TONE[d.dispStatus]}>{d.dispStatus}</Chip>
+
+      {upcoming.length > 0 && (
+        <section className="next-block" aria-labelledby="next-title">
+          <div className="next-head">
+            <h3 id="next-title" className="next-title">그다음 마감</h3>
+            <button type="button" className="card-link" onClick={() => onNavTo('sub-schedule')}>
+              일정 전체 <ChevronRight size={14} />
             </button>
-          ))
-        )}
-      </Card>
+          </div>
+          {upcoming.slice(0, 3).map((d) => {
+            const dt = new Date(d.deadlineDate);
+            const hot = deadlineTone(d.deadlineDate) === 'urgent';
+            const dateOk = !isNaN(dt.getTime());
+            return (
+              <button
+                key={d.doc_id}
+                type="button"
+                className="sched-row"
+                onClick={() => onNavTo('doc-detail', null, d)}
+              >
+                <span className={`sched-date ${hot ? 'sched-date-urgent' : ''}`}>
+                  <span className="sched-date-m">{dateOk ? `${dt.getMonth() + 1}월` : '—'}</span>
+                  <span className="sched-date-d">{dateOk ? dt.getDate() : ''}</span>
+                </span>
+                <span className="sched-body">
+                  <span className="sched-title">{d.title}</span>
+                  <span className="t-caption">{prepCaption(d)}</span>
+                </span>
+                <span className={`sched-dday ${hot ? 'sched-dday-urgent' : ''}`}>
+                  {formatDeadline(d.deadlineDate)}
+                </span>
+              </button>
+            );
+          })}
+          {upcoming.length > 3 && (
+            <div className="sched-more t-caption">외 {upcoming.length - 3}건이 더 있어요</div>
+          )}
+        </section>
+      )}
+
+      {recentDocs.length > 0 && (
+        <section className="next-block" aria-labelledby="recent-title">
+          <div className="next-head">
+            <h3 id="recent-title" className="next-title">최근 서류</h3>
+            <button type="button" className="card-link" onClick={() => onNavTo('sub-ongoing')}>
+              진행 중 문서 <ChevronRight size={14} />
+            </button>
+          </div>
+          {recentDocs.map((d) => {
+            const dt = d.deadlineDate ? new Date(d.deadlineDate) : null;
+            const dateOk = dt && !isNaN(dt.getTime());
+            const tone = deadlineTone(d.deadlineDate);
+            return (
+              <button
+                key={d.doc_id}
+                type="button"
+                className="sched-row"
+                onClick={() => onNavTo('doc-detail', null, d)}
+              >
+                <span className={`sched-date ${tone === 'urgent' ? 'sched-date-urgent' : ''} ${tone === 'past' ? 'sched-date-passed' : ''}`}>
+                  <span className="sched-date-m">{dateOk ? `${dt.getMonth() + 1}월` : '—'}</span>
+                  <span className="sched-date-d">{dateOk ? dt.getDate() : ''}</span>
+                </span>
+                <span className="sched-body">
+                  <span className="sched-title">{d.title}</span>
+                  <span className="t-caption">{prepCaption(d)}</span>
+                </span>
+                <span className={`sched-dday ${tone === 'urgent' ? 'sched-dday-urgent' : ''} ${tone === 'past' || tone === 'none' ? 'sched-dday-passed' : ''}`}>
+                  {formatDeadline(d.deadlineDate)}
+                </span>
+              </button>
+            );
+          })}
+          {analyzed.length > 3 && (
+            <div className="sched-more t-caption">외 {analyzed.length - 3}건이 더 있어요</div>
+          )}
+        </section>
+      )}
     </div>
   );
 }

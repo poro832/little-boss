@@ -2,18 +2,20 @@ import { useState } from 'react';
 import { useDocuments } from '../lib/useDocuments';
 import { formatDeadline, deadlineTone } from '../lib/format';
 import { deleteDocument, updateChecklistItem, setDocumentCompleted } from '../lib/api';
-import Card from '../components/Card';
 import DocSegment from '../components/DocSegment';
 import Button from '../components/Button';
-import Chip from '../components/Chip';
 import ProgressBar from '../components/ProgressBar';
 import EmptyState from '../components/EmptyState';
 import Skeleton from '../components/Skeleton';
 import ConfirmDialog from '../components/ConfirmDialog';
-import { ListCheck, Trash, ChevronRight } from '../icons';
+import { ListCheck, Trash } from '../icons';
 
-// dday 칩 톤: deadlineTone() 결과 → Chip tone
-const DDAY_CHIP_TONE = { none: 'neutral', past: 'neutral', urgent: 'danger', normal: 'brand' };
+function dateParts(dateStr) {
+  if (!dateStr) return null;
+  const dt = new Date(dateStr);
+  if (isNaN(dt.getTime())) return null;
+  return { month: dt.getMonth() + 1, day: dt.getDate() };
+}
 
 export default function OngoingPage({ onNavTo, toast }) {
   const { docs, loading, error, reload } = useDocuments();
@@ -78,19 +80,17 @@ export default function OngoingPage({ onNavTo, toast }) {
   };
 
   return (
-    <div>
+    <div className="doc-page">
       <DocSegment current="sub-ongoing" onNavTo={onNavTo} />
-      <div className="doc-head">
-        <div className="t-body">준비 중인 서류를 체크리스트로 관리하세요.</div>
-      </div>
+      <p className="doc-head t-body">체크하면 바로 저장돼요.</p>
 
       {loading && <Skeleton rows={3} />}
       {error && <div className="card doc-error">{error}</div>}
       {!loading && !error && ongoing.length === 0 && (
         <EmptyState
           icon={ListCheck}
-          title="진행 중인 문서가 없습니다"
-          desc="새 문서를 업로드하면 분석 후 여기에서 진행 상황을 관리할 수 있어요."
+          title="진행 중인 서류가 없어요"
+          desc="문서를 올리면 마감과 준비 서류가 여기에 정리돼요."
           actionLabel="문서 업로드"
           onAction={() => onNavTo('sub-upload')}
         />
@@ -103,85 +103,86 @@ export default function OngoingPage({ onNavTo, toast }) {
             return { ...c, done: key in checkState ? checkState[key] : c.done };
           });
           const doneCount = checks.filter((c) => c.done).length;
+          const missing = doc.total - doneCount;
           const processing = doc.status !== 'done';
           const canComplete = doc.total === 0 || doneCount === doc.total;
+          const tone = deadlineTone(doc.deadlineDate);
+          const parts = dateParts(doc.deadlineDate);
+          const open = () => onNavTo('schedule-detail', doc.title);
 
           return (
-            <Card key={doc.doc_id} className="doc-card" onClick={() => onNavTo('schedule-detail', doc.title)}>
-              <div className="doc-card-head">
-                <div className="doc-card-info">
-                  <button
-                    type="button"
-                    className="doc-card-title"
-                    onClick={(e) => { e.stopPropagation(); onNavTo('schedule-detail', doc.title); }}
-                  >
+            <article key={doc.doc_id} className="doc-sheet">
+              <div className="doc-sheet-head">
+                <span className={`sched-date ${tone === 'urgent' ? 'sched-date-urgent' : ''} ${tone === 'past' ? 'sched-date-passed' : ''}`}>
+                  <span className="sched-date-m">{parts ? `${parts.month}월` : '날짜'}</span>
+                  <span className="sched-date-d">{parts ? parts.day : '—'}</span>
+                </span>
+                <div className="doc-sheet-main">
+                  <button type="button" className="doc-card-title" onClick={open}>
                     {doc.title}
                   </button>
-                  <div className="t-caption">업로드 {doc.upload} · {processing ? '분석 중' : '분석 완료'}</div>
+                  <p className="doc-sheet-msg">
+                    {processing && <span className="spinner" />}
+                    {processing ? '분석하고 있어요. 보통 30초에서 2분 걸려요.'
+                      : doc.total === 0 ? '이 서류에는 준비물이 없어요.'
+                        : missing === 0 ? '준비물을 모두 챙겼어요.'
+                          : `서류 ${missing}개를 더 준비해주세요.`}
+                  </p>
                 </div>
-                <div className="doc-card-actions">
-                  <Chip tone={DDAY_CHIP_TONE[deadlineTone(doc.deadlineDate)]}>
-                    {doc.deadlineDate ? `마감 ${doc.deadlineDate} · ${formatDeadline(doc.deadlineDate)}` : '마감일 없음'}
-                  </Chip>
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    onClick={(e) => requestDelete(e, doc.doc_id, doc.title)}
-                    disabled={deletingId === doc.doc_id}
-                    title="삭제"
-                    aria-label={`${doc.title} 삭제`}
-                  >
-                    <Trash size={15} />
-                  </button>
-                  <ChevronRight size={18} className="doc-card-chevron" />
-                </div>
+                <span className={`sched-dday ${tone === 'urgent' ? 'sched-dday-urgent' : ''} ${tone === 'past' ? 'sched-dday-passed' : ''}`}>
+                  {formatDeadline(doc.deadlineDate)}
+                </span>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={(e) => requestDelete(e, doc.doc_id, doc.title)}
+                  disabled={deletingId === doc.doc_id}
+                  title="삭제"
+                  aria-label={`${doc.title} 삭제`}
+                >
+                  <Trash size={15} />
+                </button>
               </div>
 
-              {processing ? (
-                <div className="analyzing">
-                  <span className="spinner" />
-                  <span>AI가 분석 중입니다 · 보통 30초~2분 걸립니다</span>
-                </div>
-              ) : (
+              {!processing && checks.length > 0 && (
                 <>
-                  <div className="doc-card-checks">
-                    {checks.map((c, idx) => (
-                      <label key={idx} className="doc-check-row" onClick={(e) => e.stopPropagation()}>
-                        <input
-                          type="checkbox"
-                          checked={c.done}
-                          onChange={() => toggleCheck(doc.doc_id, c.l, c.done)}
-                        />
-                        <span className={c.done ? 'doc-check-done' : ''}>{c.l}</span>
-                      </label>
-                    ))}
-                  </div>
                   <ProgressBar value={doneCount} total={doc.total} />
-                  <div className="doc-card-progress-meta">
-                    <span className="t-caption">서류 준비 현황</span>
-                    <span className="t-caption doc-progress-count">{doneCount} / {doc.total} 완료</span>
-                  </div>
-                  <Button
-                    variant="primary"
-                    className="doc-complete-btn"
-                    onClick={(e) => { e.stopPropagation(); handleComplete(doc.doc_id); }}
-                    disabled={!canComplete || completingId === doc.doc_id}
-                  >
-                    {completingId === doc.doc_id
-                      ? '완료 처리 중...'
-                      : canComplete ? '완료 처리' : '서류를 모두 체크하면 완료할 수 있어요'}
-                  </Button>
+                  <ul className="urgent-checks">
+                    {checks.map((c, idx) => (
+                      <li key={`${c.l}-${idx}`} className="prep-item">
+                        <label className="detail-check">
+                          <input
+                            type="checkbox"
+                            checked={c.done}
+                            onChange={() => toggleCheck(doc.doc_id, c.l, c.done)}
+                          />
+                          <span className={`prep-name ${c.done ? 'prep-name-done' : ''}`}>{c.l}</span>
+                        </label>
+                      </li>
+                    ))}
+                  </ul>
                 </>
               )}
-            </Card>
+
+              {!processing && canComplete && (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => handleComplete(doc.doc_id)}
+                  disabled={completingId === doc.doc_id}
+                >
+                  {completingId === doc.doc_id ? '완료 처리 중...' : '완료 처리'}
+                </Button>
+              )}
+            </article>
           );
         })}
       </div>
 
       <ConfirmDialog
         open={!!deleteTarget}
-        title="문서를 삭제할까요?"
-        desc={deleteTarget ? `'${deleteTarget.title}' 문서를 삭제합니다. 복구할 수 없어요.` : ''}
+        title="이 서류를 삭제할까요?"
+        desc={deleteTarget ? `'${deleteTarget.title}'을 삭제합니다. 되돌릴 수 없어요.` : ''}
         confirmLabel="삭제"
         cancelLabel="취소"
         tone="danger"
