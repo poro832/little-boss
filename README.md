@@ -12,6 +12,17 @@ LittleBoss는 문서를 업로드하면 AI가 핵심 일정과 준비물을 추�
 
 ---
 
+## 👤 맡은 부분
+
+캡스톤 팀 프로젝트입니다. **프론트엔드 화면을 뺀 나머지**를 혼자 만들었습니다.
+
+- **백엔드** — Lambda 핸들러(업로드 · OCR · AI 분석 · 체크리스트 · Slack · Google OAuth · 인증)
+- **AI 파이프라인** — Textract OCR → Bedrock(Claude) 분석
+- **AWS 인프라** — API Gateway, S3, DynamoDB, SNS
+- **연동** — Slack 봇, Google 캘린더
+
+---
+
 ## ✨ 주요 기능
 
 - **문서 업로드 → AI 자동 분석** — PDF·이미지·DOCX·HWPX·TXT 등 업로드(presigned URL로 **S3 직접 업로드**, 최대 50MB) 시 OCR + LLM으로 분석
@@ -35,7 +46,7 @@ LittleBoss는 문서를 업로드하면 AI가 핵심 일정과 준비물을 추�
 
 1. **업로드** — 웹앱은 **presigned URL로 파일을 S3에 직접 업로드**(API Gateway 용량 한도 우회, 최대 50MB), Slack은 봇으로 업로드 → S3(`uploads/{doc_id}/{filename}`) + DynamoDB 기록
 2. **OCR** — 디지털 PDF는 텍스트 레이어 추출, 스캔본은 Amazon Textract, DOCX/HWPX는 파서로 텍스트화
-3. **AI 분석** — Amazon Bedrock(Claude)로 마감일·필요 서류·일정·요약 추출
+3. **AI 분석** — Amazon Bedrock(Claude)로 마감일·필요 서류·일정·요약 추출. 모델은 `AI_PROVIDER` 환경변수 하나로 바꿉니다(`gemini` 로컬 개발 기본값 · `claude` Anthropic API · `bedrock` 운영)
 4. **정리** — 결과를 대시보드에 표시하고, 연결돼 있으면 Google 캘린더에 자동 등록
 
 상태 흐름: `uploaded → ocr_done → done` (실패 시 `error`). 무거운 분석은 **비동기 이벤트 파이프라인**으로 처리됩니다.
@@ -117,7 +128,7 @@ cd backend
 pip install -r requirements.txt
 python local_server.py     # ENV=local 이면 DynamoDB 대신 backend/local_db/*.json 사용
 ```
-> 로컬 모드는 AWS 없이 같은 스키마를 파일로 시뮬레이션합니다.
+> 로컬 모드는 AWS 없이 같은 스키마를 파일로 시뮬레이션합니다. AI 분석 기본값은 `AI_PROVIDER=gemini`이고 `GEMINI_API_KEY`가 필요합니다.
 
 ---
 
