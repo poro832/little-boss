@@ -5,6 +5,10 @@
 
 🔗 **데모:** https://poro832.github.io/little-boss/
 
+🎬 **시연 영상:** https://youtu.be/yUhOGkDnDSo
+
+<a href="https://youtu.be/yUhOGkDnDSo"><img src="https://img.youtube.com/vi/yUhOGkDnDSo/maxresdefault.jpg" alt="LittleBoss 시연 영상 (YouTube, 2분 59초)" width="640"></a>
+
 > 🏆 **한국인공지능융합기술학회 2026 춘계 학술대회 최우수상**
 
 장학금 공지, 제출 안내문, 행정 공문 같은 문서는 마감과 준비물이 본문에 흩어져 있어 놓치기 쉽습니다.
